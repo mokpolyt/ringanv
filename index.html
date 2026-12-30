@@ -37,7 +37,7 @@ section.work{overflow:auto;padding:14px 16px;min-width:0}
 #empty{height:300px;display:grid;place-content:center;text-align:center;color:var(--dim)}
 #clipTitle{margin-bottom:8px;overflow-wrap:anywhere}
 .screen{position:relative;background:#000;border-radius:8px;overflow:hidden}
-video{opacity:0}#stage{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}select{font:inherit;color:inherit;background:#252c33;border:1px solid var(--line);border-radius:6px;padding:4px}
+#trackScroll{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;margin:8px 0}#track{display:block;touch-action:none}.tools{gap:6px}video{opacity:0}#stage{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}select{font:inherit;color:inherit;background:#252c33;border:1px solid var(--line);border-radius:6px;padding:4px}
 .textrow{border-top:1px solid var(--line);padding-top:8px}.textrow .t{width:100%}.textrow input[type=text]:not(.t){width:72px}
 video{display:block;width:100%;height:min(46vh,480px);min-height:200px}
 #noPreview{position:absolute;inset:0;display:grid;place-content:center;padding:20px;text-align:center;background:#000;color:var(--warn)}
@@ -72,7 +72,9 @@ body.dropping{outline:3px dashed var(--accent);outline-offset:-6px}
     <div id="editor" hidden>
       <h2 id="clipTitle"></h2>
       <div class="screen"><video id="video" playsinline preload="auto"></video><canvas id="stage"></canvas><div id="noPreview" hidden>This browser cannot preview this format.<br>You can still set start and end times below, and export it.</div></div>
-      <div id="timeline">
+      <div class="row tools" style="margin-top:10px"><button type="button" id="tPlay">▶ Play all</button><button type="button" id="tSplit" title="S">Split</button><button type="button" id="tLeft" title="Cut away everything in this clip before the playhead">Delete left</button><button type="button" id="tRight" title="Cut away everything in this clip after the playhead">Delete right</button><button type="button" id="tDel">Delete clip</button><label>Zoom <input type="range" id="zoom" min="1" max="10" step="0.5" value="1"></label></div>
+      <div id="trackScroll"><canvas id="track" height="96" aria-label="Project timeline"></canvas></div>
+      <div id="timeline" hidden>
         <div id="range"></div>
         <div id="handleStart" class="handle" data-edge="start" role="slider" tabindex="0" aria-label="Start time"></div>
         <div id="handleEnd" class="handle" data-edge="end" role="slider" tabindex="0" aria-label="End time"></div>
@@ -40074,6 +40076,127 @@ addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && (key === "z" || key === "y")) { e.preventDefault(); undo(key === "y" || e.shiftKey); }
   else if (key === "s" && !e.ctrlKey && !e.metaKey && !e.altKey) split();
 });
+var track = $("track"), seq = false, loading = false, drag = null, scale = 1;
+var lengthOf = (c) => c.end - c.start;
+var offsetOf = (c) => state.clips.slice(0, state.clips.indexOf(c)).reduce((n, x) => n + lengthOf(x), 0);
+function goTo(clip, t, play) {
+  const same = loaded === clip.id;
+  select(clip.id);
+  if (clip.photo) { photoTime = t; playing = play; }
+  else {
+    const start = () => { loading = false; video.currentTime = t; if (play) video.play().catch(() => {}); };
+    if (same && video.readyState) start();
+    else { loading = true; video.onloadedmetadata = start; }
+  }
+  stopAtEnd = false;
+  if (!same) render();
+}
+function pauseAll() { seq = false; playing = false; video.pause(); }
+function playAll() {
+  if (seq) return pauseAll();
+  let c = current();
+  if (!c) return;
+  let t = clamp2(now(), c.start, c.end);
+  if (c === state.clips.at(-1) && t >= c.end - 0.05) { c = state.clips[0]; t = c.start; }
+  seq = true;
+  goTo(c, t, true);
+}
+function scrub(x) {
+  let time = Math.max(0, x / scale);
+  for (const c of state.clips) {
+    if (time <= lengthOf(c) || c === state.clips.at(-1)) return goTo(c, c.start + Math.min(time, lengthOf(c)), false);
+    time -= lengthOf(c);
+  }
+}
+function drawTrack() {
+  const c = current();
+  if (seq && c && !loading) {
+    if (now() >= c.end - 0.04 || !c.photo && video.ended) {
+      const next = state.clips[state.clips.indexOf(c) + 1];
+      next ? goTo(next, next.start, true) : pauseAll();
+    } else if (c.photo ? !playing : video.paused && video.currentTime > c.start + 0.3) seq = false;
+  }
+  const box = $("trackScroll").clientWidth;
+  if (c && box) {
+    const total = state.clips.reduce((n, x) => n + lengthOf(x), 0);
+    if (!drag) scale = (box - 12) / total * $("zoom").value;
+    const width = Math.max(box, Math.ceil(total * scale) + 12);
+    if (track.width !== width) track.width = width;
+    const g = track.getContext("2d");
+    g.clearRect(0, 0, width, 96);
+    g.font = "11px system-ui, sans-serif";
+    g.textBaseline = "middle";
+    g.fillStyle = "#9aa6b1";
+    const step = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((n) => n * scale >= 60) || 1200;
+    for (let t = 0; t <= width / scale; t += step) { g.fillRect(t * scale, 0, 1, 6); g.fillText(fmt(t), t * scale + 4, 9); }
+    let x = 0;
+    for (const clip of state.clips) {
+      const w = lengthOf(clip) * scale;
+      g.save();
+      g.beginPath(); g.rect(x + 1, 24, Math.max(1, w - 2), 64); g.clip();
+      g.fillStyle = "#1f5f51"; g.fillRect(x, 24, w, 64);
+      for (let i = x; i < x + w; i += 85) g.drawImage(clip.thumb, i, 40, 85, 48);
+      g.fillStyle = "#e8ecef";
+      g.fillText(`${clip.muted ? "🔇 " : ""}${clip.name}  ${fmt(lengthOf(clip))}`, x + 8, 32);
+      g.restore();
+      if (clip === c) {
+        g.strokeStyle = "#fff"; g.lineWidth = 2; g.strokeRect(x + 1, 24, Math.max(1, w - 2), 64);
+        g.fillStyle = "#fff"; g.fillRect(x + 1, 40, 5, 32); g.fillRect(x + w - 6, 40, 5, 32);
+      }
+      x += w;
+    }
+    g.fillStyle = "#ffb454";
+    g.fillRect((offsetOf(c) + clamp2(now() - c.start, 0, lengthOf(c))) * scale - 1, 0, 2, 96);
+  }
+  $("tPlay").textContent = seq ? "❚❚ Pause" : "▶ Play all";
+  for (const id of ["tSplit", "tLeft", "tRight", "tDel"]) $(id).disabled = !!state.exporting;
+  requestAnimationFrame(drawTrack);
+}
+var xOf = (e) => e.clientX - track.getBoundingClientRect().left;
+track.onpointerdown = (e) => {
+  pauseAll();
+  const x = xOf(e);
+  let left = 0;
+  const clip = state.clips.find((c) => { const w = lengthOf(c) * scale; if (x < left + w) return true; left += w; return false; });
+  track.setPointerCapture(e.pointerId);
+  drag = { type: "seek", x };
+  if (clip && !state.exporting && e.offsetY >= 24) {
+    const w = lengthOf(clip) * scale, grip = Math.min(9, w / 4);
+    const type = x - left < grip ? "start" : left + w - x < grip ? "end" : "move";
+    drag = { type, x, clip, value: clip[type], moved: false };
+    goTo(clip, clamp2(clip.start + (x - left) / scale, 0, clip.duration), false);
+  } else scrub(x);
+};
+track.onpointermove = (e) => {
+  if (!drag) return;
+  const x = xOf(e), dx = x - drag.x;
+  if (drag.type === "seek") return scrub(x);
+  if (Math.abs(dx) > 5) drag.moved = true;
+  if (drag.type === "move" || !drag.moved) return;
+  setEdge(drag.type, drag.value + dx / scale);
+  seek(drag.clip[drag.type]);
+};
+track.onpointerup = (e) => {
+  if (drag?.type === "move" && drag.moved) {
+    let left = 0, to = 0;
+    for (const c of state.clips) { const w = lengthOf(c) * scale; if (c !== drag.clip && xOf(e) > left + w / 2) to++; left += w; }
+    moveClip(state.clips.indexOf(drag.clip), to);
+  }
+  drag = null;
+};
+track.onpointercancel = () => { drag = null; };
+function cutSide(edge) {
+  const c = current(), t = now();
+  if (!c || state.exporting) return;
+  if (t < c.start + MIN_LENGTH || t > c.end - MIN_LENGTH) return notify(["Move the playhead inside the clip first."]);
+  pauseAll(); setEdge(edge, t); seek(c[edge]); notify([]);
+}
+$("tPlay").onclick = playAll;
+$("tSplit").onclick = () => { pauseAll(); split(); };
+$("tLeft").onclick = () => cutSide("start");
+$("tRight").onclick = () => cutSide("end");
+$("tDel").onclick = () => { pauseAll(); if (current()) removeClip(state.selected); };
+requestAnimationFrame(drawTrack);
 $("addBtn").onclick = () => $("videoFiles").click();
 $("videoFiles").onchange = (e) => {
   importFiles([...e.target.files]);
