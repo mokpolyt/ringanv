@@ -59,6 +59,7 @@ aside .bar{flex-direction:column;align-items:stretch;gap:6px;padding:8px}aside .
 #clips{padding:0 6px 8px}#listHint{margin:0 6px;padding:12px 6px;font-size:12px}
 .clip{flex-direction:column;gap:4px;padding:6px}.num{width:auto;font-size:11px}.thumb{width:100%;height:auto;aspect-ratio:16/9}
 .info{width:100%}.meta,.used{font-size:11px}.actions{flex-wrap:wrap}.actions button{font-size:11px;padding:2px 5px}.actions .mute{width:100%}
+#tSplit,#tSplit:hover:not(:disabled){background:#ff8a1f;border-color:#ff8a1f;color:#1f1000;font-weight:700}
 </style>
 </head>
 <body>
@@ -76,7 +77,7 @@ aside .bar{flex-direction:column;align-items:stretch;gap:6px;padding:8px}aside .
     <div id="editor" hidden>
       <h2 id="clipTitle"></h2>
       <div class="screen"><video id="video" playsinline preload="auto"></video><canvas id="stage"></canvas><div id="noPreview" hidden>This browser cannot preview this format.<br>You can still set start and end times below, and export it.</div></div>
-      <div class="row tools" style="margin-top:10px"><button type="button" id="tPlay">▶ Play all</button><button type="button" id="tSplit" title="S">Split</button><button type="button" id="tLeft" title="Cut away everything in this clip before the playhead">Delete left</button><button type="button" id="tRight" title="Cut away everything in this clip after the playhead">Delete right</button><button type="button" id="tDel">Delete clip</button><label>Zoom <input type="range" id="zoom" min="1" max="10" step="0.5" value="1"></label></div>
+      <div class="row tools" style="margin-top:10px"><button type="button" id="tPlay">▶ Play all</button><button type="button" id="tSplit" title="Split at playhead (S)">✂ Split</button><button type="button" id="tLeft" title="Cut away everything in this clip before the playhead">Delete left</button><button type="button" id="tRight" title="Cut away everything in this clip after the playhead">Delete right</button><button type="button" id="tDel">Delete clip</button><label>Zoom <input type="range" id="zoom" min="1" max="10" step="0.5" value="1"></label></div>
       <div id="trackScroll"><canvas id="track" height="96" aria-label="Project timeline"></canvas></div>
       <div id="timeline" hidden>
         <div id="range"></div>
@@ -89,10 +90,10 @@ aside .bar{flex-direction:column;align-items:stretch;gap:6px;padding:8px}aside .
         <button type="button" id="playSelection">Play selection</button>
         <span id="clock" class="dim"></span>
       </div>
-      <div class="row" style="margin-top:10px"><button type="button" id="splitBtn" title="Shortcut: S">Split at playhead (S)</button><button type="button" id="dupBtn">Duplicate</button><button type="button" id="rotBtn">Rotate 90°</button><button type="button" id="flipBtn">Flip</button></div>
+      <div class="row" style="margin-top:10px"><button type="button" id="splitBtn" hidden title="Shortcut: S">Split at playhead (S)</button><button type="button" id="dupBtn">Duplicate</button><button type="button" id="rotBtn">Rotate 90°</button><button type="button" id="flipBtn">Flip</button></div>
       <div class="row" style="margin-top:10px">
-        <label>Start <input type="text" id="startInput"></label><button type="button" id="setStart" title="Shortcut: I">Set to playhead (I)</button>
-        <label>End <input type="text" id="endInput"></label><button type="button" id="setEnd" title="Shortcut: O">Set to playhead (O)</button>
+        <label>Start <input type="text" id="startInput"></label><button type="button" id="setStart" hidden title="Shortcut: I">Set to playhead (I)</button>
+        <label>End <input type="text" id="endInput"></label><button type="button" id="setEnd" hidden title="Shortcut: O">Set to playhead (O)</button>
         <button type="button" id="resetTrim">Reset</button>
         <span>Selected: <strong id="selectedLength"></strong></span>
       </div>
